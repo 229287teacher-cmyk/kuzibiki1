@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>恐怖の番号くじ引き</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Noto+Sans+JP:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background: radial-gradient(circle, #2c0000 0%, #000000 100%);
+            min-height: 100vh;
+            color: #bdc3c7;
+            overflow-x: hidden;
+        }
+
+        .horror-font {
+            font-family: 'Creepster', cursive;
+        }
+
+        .number-display {
+            transition: all 0.3s ease;
+            text-shadow: 0 0 20px #ff0000, 0 0 30px #ff0000;
+            color: #ff4d4d;
+        }
+
+        .rolling {
+            animation: shake 0.1s infinite;
+            filter: blur(2px);
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            20% { transform: translate(-1px, -2px) rotate(-1deg); }
+            40% { transform: translate(-3px, 0px) rotate(1deg); }
+            60% { transform: translate(3px, 2px) rotate(0deg); }
+            80% { transform: translate(1px, -1px) rotate(1deg); }
+            100% { transform: translate(-1px, 2px) rotate(-1deg); }
+        }
+
+        .blood-btn {
+            background: linear-gradient(180deg, #8b0000 0%, #4a0000 100%);
+            border: 1px solid #ff0000;
+            box-shadow: 0 0 15px rgba(139, 0, 0, 0.7);
+        }
+
+        .blood-btn:hover {
+            background: #ff0000;
+            box-shadow: 0 0 25px #ff0000;
+        }
+
+        .history-item {
+            border-left: 3px solid #8b0000;
+            background: rgba(40, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4">
+
+    <div class="bg-zinc-900 w-full max-w-md rounded-lg shadow-2xl p-8 space-y-8 border border-zinc-800 relative">
+        <!-- Decoration -->
+        <div class="absolute top-0 left-0 w-full h-1 bg-red-900 opacity-50"></div>
+
+        <!-- Header -->
+        <div class="text-center">
+            <h1 class="text-4xl font-bold horror-font text-red-700 tracking-wider">CURSED LOTTERY</h1>
+            <p class="text-zinc-500 mt-2 text-xs">一度引いたら、戻れない...</p>
+        </div>
+
+        <!-- Result Area -->
+        <div class="flex flex-col items-center justify-center bg-black rounded-lg p-10 border border-red-900/30 shadow-inner relative overflow-hidden">
+            <div id="numberDisplay" class="number-display text-9xl font-black horror-font">
+                ?
+            </div>
+            <div id="statusLabel" class="mt-4 text-xs font-bold text-red-900 tracking-[0.3em] uppercase">
+                ARE YOU READY?
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="space-y-4">
+            <button id="drawBtn" class="blood-btn w-full text-white font-bold py-4 rounded-sm text-xl transition-all horror-font tracking-widest">
+                運命を決める
+            </button>
+            <button id="resetBtn" class="w-full text-zinc-700 hover:text-red-900 font-medium py-2 text-xs transition-colors">
+                無かったことにする
+            </button>
+        </div>
+
+        <!-- History -->
+        <div class="pt-6 border-t border-zinc-800">
+            <h2 class="text-xs font-bold text-red-950 mb-4 flex justify-between items-center tracking-widest">
+                PAST VICTIMS
+                <span id="countDisplay" class="text-[10px] text-zinc-600">0</span>
+            </h2>
+            <div id="historyList" class="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                <p id="emptyMsg" class="text-zinc-800 text-xs w-full text-center py-2">まだ誰もいない...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const MIN_NUM = 1;
+        const MAX_NUM = 40;
+        let history = [];
+        let isRolling = false;
+        
+        // Audio Context for "Scary Music"
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playScarySound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            // Unsettling low frequency drone
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(40, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 1.5);
+            
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 1.5);
+
+            // High pitched dissonance
+            const osc2 = audioCtx.createOscillator();
+            const gain2 = audioCtx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(880, audioCtx.currentTime);
+            osc2.frequency.detune.setValueAtTime(Math.random() * 100, audioCtx.currentTime);
+            
+            gain2.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain2.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1.5);
+            
+            osc2.connect(gain2);
+            gain2.connect(audioCtx.destination);
+            osc2.start();
+            osc2.stop(audioCtx.currentTime + 1.5);
+        }
+
+        function playFinalSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(60, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        const numberDisplay = document.getElementById('numberDisplay');
+        const statusLabel = document.getElementById('statusLabel');
+        const drawBtn = document.getElementById('drawBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const historyList = document.getElementById('historyList');
+        const emptyMsg = document.getElementById('emptyMsg');
+        const countDisplay = document.getElementById('countDisplay');
+
+        function updateHistoryUI() {
+            if (history.length === 0) {
+                emptyMsg.style.display = 'block';
+                countDisplay.textContent = '0';
+                historyList.querySelectorAll('.history-item').forEach(el => el.remove());
+                return;
+            }
+            emptyMsg.style.display = 'none';
+            countDisplay.textContent = history.length;
+            const lastNum = history[0];
+            const badge = document.createElement('div');
+            badge.className = 'history-item text-red-500 font-bold w-10 h-10 flex items-center justify-center text-sm';
+            badge.textContent = lastNum;
+            historyList.insertBefore(badge, historyList.firstChild);
+        }
+
+        function draw() {
+            if (isRolling) return;
+            isRolling = true;
+            drawBtn.disabled = true;
+            statusLabel.textContent = 'HE IS COMING...';
+            numberDisplay.classList.add('rolling');
+            
+            // Start scary sound
+            playScarySound();
+
+            let duration = 1500;
+            let startTime = null;
+
+            function animate(timestamp) {
+                if (!startTime) startTime = timestamp;
+                let progress = timestamp - startTime;
+                numberDisplay.textContent = Math.floor(Math.random() * (MAX_NUM - MIN_NUM + 1)) + MIN_NUM;
+                if (progress < duration) {
+                    requestAnimationFrame(animate);
+                } else {
+                    finalizeDraw();
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function finalizeDraw() {
+            const finalNumber = Math.floor(Math.random() * (MAX_NUM - MIN_NUM + 1)) + MIN_NUM;
+            playFinalSound();
+            numberDisplay.textContent = finalNumber;
+            numberDisplay.classList.remove('rolling');
+            statusLabel.textContent = 'YOU FOUND IT.';
+            history.unshift(finalNumber);
+            updateHistoryUI();
+            isRolling = false;
+            drawBtn.disabled = false;
+        }
+
+        function reset() {
+            if (isRolling) return;
+            history = [];
+            numberDisplay.textContent = '?';
+            statusLabel.textContent = 'ARE YOU READY?';
+            updateHistoryUI();
+        }
+
+        drawBtn.addEventListener('click', draw);
+        resetBtn.addEventListener('click', reset);
+    </script>
+</body>
+</html>
